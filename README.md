@@ -9,8 +9,9 @@ use AI mainly to review code, not to write it. I run these Markdown audits with
 Claude Code, or with OpenCode using local models such as Qwen and Gemma.
 
 I am sharing these audits in case they help other people. Suggestions and
-contributions are welcome. If you contribute, you agree that your work is shared
-under this repository's CC BY-NC 4.0 licence.
+contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) if you want to
+add or improve one. If you contribute, you agree that your work is shared under
+this repository's CC BY-NC 4.0 licence.
 
 You might call these something else, such as skills or commands. "Audit" is not a
 perfect word for every case, but I use it the same way all through this
