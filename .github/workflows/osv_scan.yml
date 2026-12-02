@@ -1,0 +1,33 @@
+name: OSV vulnerability scan
+# Scans the committed lockfiles (pubspec.lock, functions/package-lock.json, ...)
+# against the OSV.dev advisory database, the same data behind GitHub/Dependabot
+# advisories, on every PR and weekly. Fails the build on any known vulnerability.
+# Fills the gap that Dart has no `dart pub audit`. Runs as a build-failing step;
+# no SARIF upload (GitHub Advanced Security code-scanning is off on private repos
+# here). The action is SHA-pinned and kept fresh by Dependabot (github-actions).
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  schedule:
+    - cron: '17 4 * * 1'   # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  osv-scan:
+    name: scan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: OSV-Scanner (recursive, fails on known vulns)
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --recursive
+            ./
