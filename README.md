@@ -115,8 +115,8 @@ should be a `read`.
 **[di-completeness](riverpod/di-completeness.md)** finds an outside service reached
 directly (`.instance`, `.instanceFor(...)`, or a static class) instead of through
 its provider. When code reaches the service directly, a test cannot swap in a fake,
-so that code is hard to test. Provider files and start-up code are the two places
-where reaching it directly is fine.
+so that code is hard to test. Provider files, the Firebase layer and start-up code
+are the places where reaching it directly is fine.
 
 ### Architecture
 
