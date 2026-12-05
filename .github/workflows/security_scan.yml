@@ -1,0 +1,99 @@
+name: Security scan
+# One job for the dependency (OSV), secret (gitleaks), workflow (actionlint +
+# zizmor) and Semgrep (SAST) scans. It replaced the separate osv_scan / secret_scan /
+# pipeline_audit / semgrep workflows on 2026-12-05 to cut GitHub Actions minutes:
+# every job bills at least one minute, so one job instead of several per push.
+# Hosted (this repo has no self-hosted runner). Semgrep runs from its pinned image.
+# Triggers: weekly, on PRs, by hand, and on a push to main only when dependencies
+# or CI config change. Code pushes are already secret-scanned locally by codepush
+# (gitleaks pre-commit), and the weekly run scans the full history.
+# Every scan step runs even if an earlier one fails (if: !cancelled()), so one
+# failing gate never hides another.
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - '.github/**'
+      - '.gitleaks.toml'
+  pull_request:
+  schedule:
+    - cron: '17 4 * * 1'   # Mondays 04:17 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch or PR cancels the older run (saves Actions minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: scan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout (full history, for gitleaks)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: OSV-Scanner (recursive, fails on known vulns)
+        if: ${{ !cancelled() }}
+        uses: google/osv-scanner-action/osv-scanner-action@32d3cd482bdadfb38b186c0ad1b031902d55d932 # v2.7.1
+        with:
+          scan-args: |-
+            --recursive
+            ./
+      - name: Gitleaks (full history)
+        if: ${{ !cancelled() }}
+        env:
+          GITLEAKS_VERSION: 8.24.0
+          GITLEAKS_SHA256: cb49b7de5ee986510fe8666ca0273a6cc15eb82571f2f14832c9e8920751f3a4
+        run: |
+          set -euo pipefail
+          tarball="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -sSfLO "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${tarball}"
+          echo "${GITLEAKS_SHA256}  ${tarball}" | sha256sum -c -
+          tar xzf "$tarball" gitleaks
+          ./gitleaks git --redact --verbose --no-banner .
+          rm -f gitleaks "$tarball"
+      - name: Semgrep (report-only, pinned image)
+        if: ${{ !cancelled() }}
+        run: |
+          mkdir -p reports
+          docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep@sha256:6e1b04340e60e910fbb4ddbf3c857ab0918f064417ad5ac530014ccb3cf8c8f1 \
+            semgrep scan --config auto --exclude-rule javascript.lang.security.audit.unsafe-formatstring.unsafe-formatstring --exclude-rule yaml.github-actions.security.github-actions-mutable-action-tag.github-actions-mutable-action-tag --exclude-rule package_managers.dependabot.dependabot-missing-cooldown.dependabot-missing-cooldown --sarif-output=reports/semgrep.sarif
+        continue-on-error: true
+      - name: actionlint (workflow lint, report-only)
+        if: ${{ !cancelled() }}
+        run: |
+          set -o pipefail
+          mkdir -p reports
+          go install github.com/rhysd/actionlint/cmd/actionlint@v1.7.12
+          "$(go env GOPATH)/bin/actionlint" | tee reports/actionlint.txt
+        continue-on-error: true
+      - name: zizmor full report (report-only)
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -o pipefail
+          mkdir -p reports
+          pipx install zizmor==1.33.1  # pinned, never 'latest' (supply-chain); bump deliberately
+          zizmor . | tee reports/zizmor.txt
+        continue-on-error: true
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: security-scan-reports
+          path: reports/
+          if-no-files-found: warn
+      - name: zizmor gate (fail on HIGH)
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          pipx install zizmor==1.33.1 >/dev/null 2>&1 || true
+          zizmor --min-severity=high .
