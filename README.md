@@ -19,7 +19,7 @@ repository.
 
 - The audits are written in Markdown. That keeps things simple for me, and I hope
   for you too.
-- They are written for ***Flutter 3.47*** and ***Dart 3.13***, and I try to keep
+- They are written for ***Flutter 3.50*** and ***Dart 3.14***, and I try to keep
   them up to date.
 - By default an audit only reports. It writes up what it found and does not change
   your code. The audit itself does not send your code anywhere. But if you run it
