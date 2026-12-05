@@ -17,6 +17,11 @@ on:
 permissions:
   contents: read
 
+# A newer push to the same branch or PR cancels the older run (saves Actions minutes).
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   osv-scan:
     name: scan
