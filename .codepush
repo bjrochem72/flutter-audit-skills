@@ -1,1 +1,1 @@
-App/package repo: push with codepush. Site repos carry .sitepush and use sitepush.
+Marker file: push this repo with codepush, or with packagepush if it also has a .packagepush file. Website repos have a .sitepush file instead and use sitepush.
